@@ -1821,8 +1821,9 @@ function voiceMsg(t){ ["voiceMsg","partVoice"].forEach(i=>document.getElementByI
 function pickVoice(){ const vs=synth.getVoices(), want=((LANGS[lang]||{}).voice||"fr-FR").toLowerCase(), L=v=>v.lang.toLowerCase().replace("_","-");
   voiceFr = vs.find(v=>L(v)===want&&v.localService) || vs.find(v=>L(v)===want) || vs.find(v=>L(v).startsWith(want.slice(0,2))) || null; }
 if(synth){ pickVoice(); synth.onvoiceschanged = pickVoice; }
-/* ---------- voix enregistrées (Piper) : voix/xx.json + voix/xx.m4a ; sinon voix de l'appareil ---------- */
-const VO={lang:null,map:null,el:null,q:[],tick:0,end:0};
+/* ---------- voix enregistrées (Piper) : voix/xx.json + voix/xx-0.m4a, xx-1.m4a… ; sinon voix de l'appareil ---------- */
+const VO={lang:null,map:null,el:null,part:-1,q:[],tick:0,st:0,end:0,txt:""};
+function vSrc(p){ if(VO.part!==p){ VO.part=p; VO.el.src="voix/"+VO.lang+"-"+p+".m4a"; } }
 function vnorm(s){ return String(s).replace(/\s+/g," ").trim(); }
 function vhash(s){ let h=0x811c9dc5; for(let i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619); } return (h>>>0).toString(36); }
 function loadVoice(l){
@@ -1831,29 +1832,32 @@ function loadVoice(l){
   fetch("voix/"+l+".json").then(r=>r.ok?r.json():null).then(m=>{
     if(VO.lang!==l||!m) return;
     if(!VO.el){ VO.el=new Audio(); VO.el.preload="auto"; }
-    VO.el.src="voix/"+l+".m4a"; VO.map=m; }).catch(()=>{});
+    VO.part=-1; vSrc(0); VO.map=m; }).catch(()=>{});
 }
 function vStop(){ clearInterval(VO.tick); VO.q=[]; if(VO.el&&!VO.el.paused) VO.el.pause(); }
 function vNext(){
   const el=VO.el, c=VO.q.shift();
   if(!c){ clearInterval(VO.tick); el.pause(); voiceMsg(""); return; }
-  VO.end=c[0]+c[1];
-  const go=()=>{ try{ el.currentTime=c[0]; }catch(e){} const pr=el.play(); if(pr) pr.catch(()=>{}); };
+  vSrc(c[0]); VO.st=c[1]; VO.end=c[1]+c[2];
+  const go=()=>{ try{ el.currentTime=c[1]; }catch(e){}
+    const pr=el.play(); if(pr) pr.catch(e=>{ if(!e||e.name!=="NotAllowedError") return; const t=VO.txt; vStop(); synthSay(t); }); };   // lecture refusée : voix de l'appareil
   if(el.readyState>=1) go(); else el.addEventListener("loadedmetadata",go,{once:true});
 }
-function vPlay(segs){
+function vPlay(segs,txt){
   if(!VO.map||!VO.el) return false;
   const q=segs.map(vnorm).filter(Boolean).map(t=>VO.map[vhash(t)]);
   if(!q.length||q.some(x=>!x)) return false;
-  stopSynth(); vStop(); VO.q=q; voiceMsg(T("reading")); vNext();
-  VO.tick=setInterval(()=>{ if(VO.el.currentTime>=VO.end-0.02) vNext(); },30);
+  stopSynth(); vStop(); VO.q=q; VO.txt=txt||segs.join(" "); voiceMsg(T("reading")); vNext();
+  VO.tick=setInterval(()=>{ const el=VO.el; if(!el.seeking && el.currentTime>=VO.st-0.05 && el.currentTime>=VO.end-0.02) vNext(); },30);
   return true;
 }
 function stopSynth(){ clearTimeout(speakTimer); utter=null; if(synth) synth.cancel(); }
 function stopVoice(){ stopSynth(); vStop(); voiceMsg(""); }
 function say(txt,segs){
-  if(vPlay(segs||[txt])) return;
-  vStop();
+  if(vPlay(segs||[txt],txt)) return;
+  vStop(); synthSay(txt);
+}
+function synthSay(txt){
   if(!synth){ voiceMsg(T("noVoice")); return; }
   const now=Date.now();
   if(txt===lastSay.t && now-lastSay.at<500) return;      // double appui
