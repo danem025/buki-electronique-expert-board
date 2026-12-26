@@ -24,14 +24,16 @@ Tout tient dans un seul fichier : ouvrez `index.html` dans un navigateur. Aucune
 
 ## Pour Buki
 
-Si l'app peut servir à vos clients, n'hésitez pas à l'utiliser ou à la partager.
+Si l'app peut servir à vos clients, je serais ravi d'en parler : partenariat, version officielle, adaptation à d'autres jeux… Contactez-moi sur GitHub (danem025).
 
 ## Licence
 
-MIT (voir `LICENSE`) : chacun peut utiliser, modifier et partager l'app librement. Le nom et la marque Buki ne sont pas couverts par cette licence.
+**Tous droits réservés.** Le code est visible, mais il n'est pas libre : vous pouvez utiliser l'app en ligne, pas la copier, la modifier ni la republier sans mon accord (voir `LICENSE`).
 
 ---
 
 # Buki Électronique Expert board (English)
 
 A simple, very visual web app that helps a child who can't read well yet build the 50 circuits of **Buki's Électronique Expert kit (ref. 7160)**. Unofficial: made by a dad for his 7-year-old son, with AI. The kit and the brand belong to Buki France. Try it: https://danem025.github.io/buki-electronique-expert-board/ — or open `index.html` in any browser, no install.
+
+All rights reserved — the code is visible but not open source. For a partnership, contact danem025 on GitHub.
