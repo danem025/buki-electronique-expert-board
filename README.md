@@ -26,6 +26,10 @@ Tout tient dans un seul fichier : ouvrez `index.html` dans un navigateur. Aucune
 
 Si l'app peut servir à vos clients, n'hésitez pas à l'utiliser ou à la partager.
 
+## Licence
+
+MIT (voir `LICENSE`) : chacun peut utiliser, modifier et partager l'app librement. Le nom et la marque Buki ne sont pas couverts par cette licence.
+
 ---
 
 # Buki Électronique Expert board (English)
