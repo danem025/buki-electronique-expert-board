@@ -292,6 +292,23 @@
   @media (max-width:400px){ .alt .scene{zoom:.84;} .alt .scene.mid{zoom:.64;} .alt .scene.long{zoom:.54;} }
   @media (max-width:359px){ .wrap{padding-left:14px; padding-right:14px;} .chips{gap:8px;} .chip .nm{font-size:.8rem;} #lampChips .nm{font-size:.92rem;} .tile{font-size:.82rem;} .dockrow .go{padding:0 16px; font-size:1.1rem;} }
   @media (prefers-reduced-motion:reduce){ *{animation:none !important; transition:none !important;} }
+
+  /* survol à la souris (ordinateur seulement) */
+  @media (hover:hover) and (pointer:fine){
+    .chip,.tile,.alt,.line,.go,.ico,.pill,.ask,.what,.chip .ic{transition:transform .15s ease, box-shadow .15s ease, filter .15s ease;}
+    .chip,.tile,.alt,.line,.go,.ico,.pill,.ask,.what{cursor:pointer;}
+    .chip:not(.off):hover,.tile:hover,.alt:hover,.line:hover{transform:translateY(-3px); box-shadow:0 8px 18px #0000002a; filter:brightness(1.03);}
+    .chip:not(.off):hover .ic{transform:scale(1.12);}
+    .go:hover{transform:translateY(-2px); filter:brightness(1.1); box-shadow:0 6px 14px #00000030;}
+    .ico:hover,.pill:hover,.what:hover{transform:scale(1.07); filter:brightness(.94);}
+    [data-theme="dark"] .ico:hover,[data-theme="dark"] .pill:hover,[data-theme="dark"] .what:hover{filter:brightness(1.25);}
+    .ask:hover{transform:scale(1.18);}
+    .chip:active,.tile:active,.alt:active,.line:active,.go:active,.ico:active,.ask:active{transform:scale(.97);}
+    footer a:hover,#forKit:hover{text-decoration:underline; color:var(--ink,inherit);}
+  }
+  @media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:reduce){
+    .chip:not(.off):hover,.tile:hover,.alt:hover,.line:hover,.go:hover,.ico:hover,.pill:hover,.what:hover,.ask:hover,.chip:not(.off):hover .ic{transform:none;}
+  }
 </style>
 </head>
 <body>
@@ -1367,7 +1384,7 @@ function openSheet(title,html){ document.getElementById("sheetTitle").textConten
   const d=document.getElementById("sheet"); if(!d.open) d.showModal(); d.scrollTop=0; }
 function closeSheet(){ document.getElementById("sheet").close(); }
 function partsSheet(){ openSheet(T("parts"),'<div class="chips">'+partsOf(cur).map(k=>`<button class="chip" onclick="openPart('${k}')"><span class="ic">${COMP[k].ic}</span><span class="nm">${COMP[k].nm}</span></button>`).join("")+"</div>"); }
-function whySheet(){ const w=explainWhy(); openSheet(T("whyT"),`<p>${w}</p>`); if(auto) say(w); }
+function whySheet(){ const w=explainWhy(); openSheet(T("whyT"),`<p>${w}</p>`); if(auto) say(w,whySegs()); }
 function altSheet(){ openSheet(T("ideas"),'<div class="cards">'+altGroup.map(a=>cardHTML(a,"openAlt")).join("")+"</div>"); }
 // agrandit (ou réduit) une petite scène pour remplir sa boîte
 function fit(box,max){ const s=box.querySelector(".scenes,.scene"); if(!s||!box.clientWidth) return; s.style.zoom=1; s.style.width="max-content"; s.style.flexShrink=0;
@@ -1756,7 +1773,7 @@ function toggleChip(k){
   else {
     const w=whyNot(k), c=document.querySelector(`.chip[data-k="${k}"]`);
     c.classList.remove("no"); void c.offsetWidth; c.classList.add("no");
-    selMsg("✋ "+T("stop")+" "+w,true); if(auto) say(T("stop")+" "+w); return;
+    selMsg("✋ "+T("stop")+" "+w,true); if(auto) say(T("stop")+" "+w,[T("stop"),w]); return;
   }
   refreshChips(true,k);
 }
@@ -1804,8 +1821,39 @@ function voiceMsg(t){ ["voiceMsg","partVoice"].forEach(i=>document.getElementByI
 function pickVoice(){ const vs=synth.getVoices(), want=((LANGS[lang]||{}).voice||"fr-FR").toLowerCase(), L=v=>v.lang.toLowerCase().replace("_","-");
   voiceFr = vs.find(v=>L(v)===want&&v.localService) || vs.find(v=>L(v)===want) || vs.find(v=>L(v).startsWith(want.slice(0,2))) || null; }
 if(synth){ pickVoice(); synth.onvoiceschanged = pickVoice; }
-function stopVoice(){ clearTimeout(speakTimer); utter=null; if(synth) synth.cancel(); voiceMsg(""); }
-function say(txt){
+/* ---------- voix enregistrées (Piper) : voix/xx.json + voix/xx.m4a ; sinon voix de l'appareil ---------- */
+const VO={lang:null,map:null,el:null,q:[],tick:0,end:0};
+function vnorm(s){ return String(s).replace(/\s+/g," ").trim(); }
+function vhash(s){ let h=0x811c9dc5; for(let i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619); } return (h>>>0).toString(36); }
+function loadVoice(l){
+  VO.lang=l; VO.map=null; vStop();
+  if(!/^https?:$/.test(location.protocol)) return;
+  fetch("voix/"+l+".json").then(r=>r.ok?r.json():null).then(m=>{
+    if(VO.lang!==l||!m) return;
+    if(!VO.el){ VO.el=new Audio(); VO.el.preload="auto"; }
+    VO.el.src="voix/"+l+".m4a"; VO.map=m; }).catch(()=>{});
+}
+function vStop(){ clearInterval(VO.tick); VO.q=[]; if(VO.el&&!VO.el.paused) VO.el.pause(); }
+function vNext(){
+  const el=VO.el, c=VO.q.shift();
+  if(!c){ clearInterval(VO.tick); el.pause(); voiceMsg(""); return; }
+  VO.end=c[0]+c[1];
+  const go=()=>{ try{ el.currentTime=c[0]; }catch(e){} const pr=el.play(); if(pr) pr.catch(()=>{}); };
+  if(el.readyState>=1) go(); else el.addEventListener("loadedmetadata",go,{once:true});
+}
+function vPlay(segs){
+  if(!VO.map||!VO.el) return false;
+  const q=segs.map(vnorm).filter(Boolean).map(t=>VO.map[vhash(t)]);
+  if(!q.length||q.some(x=>!x)) return false;
+  stopSynth(); vStop(); VO.q=q; voiceMsg(T("reading")); vNext();
+  VO.tick=setInterval(()=>{ if(VO.el.currentTime>=VO.end-0.02) vNext(); },30);
+  return true;
+}
+function stopSynth(){ clearTimeout(speakTimer); utter=null; if(synth) synth.cancel(); }
+function stopVoice(){ stopSynth(); vStop(); voiceMsg(""); }
+function say(txt,segs){
+  if(vPlay(segs||[txt])) return;
+  vStop();
   if(!synth){ voiceMsg(T("noVoice")); return; }
   const now=Date.now();
   if(txt===lastSay.t && now-lastSay.at<500) return;      // double appui
@@ -1861,11 +1909,12 @@ function updateSpotlight(terms){
 cur=null; let idx=0, hasGyroAssembly=false, stepping=false, altGroup=[];
 const ASSEMBLY_TXT = "Le gyrophare a 4 fils : 2 rouges et 2 noirs. Mets les 2 fils rouges ensemble dans le ressort 1, et les 2 fils noirs ensemble dans le ressort 2. Si les couleurs sont inversées, il peut tourner sans s'allumer.";
 
-function explainWhy(){
-  if(!cur.modified) return WHY[cur.id] || T("whyDefault");
-  return [ (cur.addKeys||[]).length ? T("whyAdd") : "", cur.trig ? T(cur.trig==="push"?"whyPush":"whyMag") : "", cur.simple ? T("whySimple") : ""
-  ].filter(Boolean).join(" ") || T("whyDefault");
+function whySegs(){
+  if(!cur.modified) return [WHY[cur.id] || T("whyDefault")];
+  const a=[ (cur.addKeys||[]).length ? T("whyAdd") : "", cur.trig ? T(cur.trig==="push"?"whyPush":"whyMag") : "", cur.simple ? T("whySimple") : "" ].filter(Boolean);
+  return a.length ? a : [T("whyDefault")];
 }
+function explainWhy(){ return whySegs().join(" "); }
 function openAlt(id){ closeSheet(); openPlan(id,null,altGroup); }
 function goBack(){ if(document.body.classList.contains("exp")){ if(stepping) openPlan(null,cur,altGroup); else go(from); } else go("s1"); }
 function openPlan(id,obj,alts){
@@ -1885,7 +1934,7 @@ function openPlan(id,obj,alts){
   if(doneSet.has(cur.id)) $("planStage").insertAdjacentHTML("beforeend",'<span class="ok" role="img" aria-label="'+T("done")+'">✓</span>');
   $("planScenes").innerHTML = scenesHTML(cur);
   fitAll(); playScenes();
-  if(auto) say(T("montage")+cur.title+". "+cur.effect);
+  if(auto) say(T("montage")+cur.title+". "+cur.effect,[T("montage")+cur.title+".",cur.effect]);
 }
 
 function beginSteps(){
@@ -1979,15 +2028,22 @@ function renderStep(intro){
   updateDots();
   if(auto) speakStep(intro);
 }
+// « Fil 3 sur 12. » + « Relie la borne 14, sur X, » + « à la borne 27, sur Y. » : des morceaux réutilisables
+function stepSegs(i,n,a,b){
+  const t=T("stepSay",{i:"\u0001",n:"\u0002",a:"\u0003",b:"\u0004",pa:"\u0005",pb:"\u0006"});
+  const h=t.indexOf(" ",t.indexOf("\u0002")), m=t.indexOf(",",t.indexOf("\u0005"))+1;
+  const f=x=>x.replace("\u0001",i).replace("\u0002",n).replace("\u0003",a).replace("\u0004",b).replace("\u0005",PINNAME(a)).replace("\u0006",PINNAME(b));
+  return [f(t.slice(0,h)),f(t.slice(h,m)),f(t.slice(m))];
+}
 function speakStep(intro){
   intro = typeof intro==="string" ? intro : "";
-  if(idx===-1){ say(intro+T("assembly")); return; }
-  if(idx>=cur.wires.length){ say(T("endSay")+cur.effect); return; }
+  if(idx===-1){ say(intro+T("assembly"),[intro,T("assembly")]); return; }
+  if(idx>=cur.wires.length){ say(T("endSay")+cur.effect,[T("endSay"),cur.effect]); return; }
   const [a,b]=cur.wires[idx];
   const ka=keyOf(a), kb=keyOf(b);
   const polarWarn = [ka,kb].some(k=>COMPINFO[k]&&COMPINFO[k].polar===true)
     ? T("polar") : "";
-  say(intro+T("stepSay",{i:idx+1,n:cur.wires.length,a,b,pa:PINNAME(a),pb:PINNAME(b)})+polarWarn);
+  say(intro+T("stepSay",{i:idx+1,n:cur.wires.length,a,b,pa:PINNAME(a),pb:PINNAME(b)})+polarWarn,[intro,...stepSegs(idx+1,cur.wires.length,a,b),polarWarn]);
 }
 function nextStep(){
   if(idx===-1){ idx=0; }
@@ -2054,7 +2110,7 @@ function applyLang(l){
   document.querySelectorAll("[data-ta]").forEach(x=>x.setAttribute("aria-label",T(x.dataset.ta)));
   const lb=document.getElementById("langBtn"); lb.innerHTML=FLAGS[lang]; lb.setAttribute("aria-label",T("lang")+" : "+D.name);
   if(lastList[0]===experiments) lastList[1]=T("all50");
-  renderChips(); refreshChips(); showScore(); showAuto(); applyTheme(); if(synth) pickVoice();
+  renderChips(); refreshChips(); showScore(); showAuto(); applyTheme(); if(synth) pickVoice(); loadVoice(l);
   if(document.getElementById("s1").classList.contains("on")) head(T("app"));
 }
 function langSheet(){ openSheet("🌍 "+T("lang"),'<div class="langs">'+LANG_ORDER.map(k=>
